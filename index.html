@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>4-Panel Browser</title>
+<style>
+  :root {
+    --bg: #1e1f22;
+    --panel-bg: #2b2d31;
+    --border: #3f4247;
+    --text: #e3e5e8;
+    --muted: #9a9ea6;
+    --accent: #5865f2;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  #grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 6px;
+    height: 100vh;
+    padding: 6px;
+  }
+  .panel {
+    display: flex;
+    flex-direction: column;
+    background: var(--panel-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    min-width: 0;
+    min-height: 0;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .bar input[type="text"] {
+    flex: 1;
+    min-width: 0;
+    background: #1a1b1e;
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+    outline: none;
+  }
+  .bar input[type="text"]:focus {
+    border-color: var(--accent);
+  }
+  .bar button {
+    background: #3a3d42;
+    border: none;
+    color: var(--text);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .bar button:hover { background: #45484e; }
+  .bar button.go { background: var(--accent); }
+  .bar button.go:hover { background: #4752c4; }
+  .frame-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    background: #0f1011;
+  }
+  iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+    display: block;
+  }
+  .placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: center;
+    padding: 20px;
+  }
+  .hint {
+    position: absolute;
+    bottom: 6px;
+    left: 8px;
+    right: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    background: rgba(0,0,0,0.55);
+    padding: 4px 8px;
+    border-radius: 5px;
+    display: none;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<div id="grid">
+  <div class="panel" data-id="1"></div>
+  <div class="panel" data-id="2"></div>
+  <div class="panel" data-id="3"></div>
+  <div class="panel" data-id="4"></div>
+</div>
+
+<script>
+function resolveInput(raw) {
+  const value = raw.trim();
+  if (!value) return null;
+
+  const looksLikeUrl = /^https?:\/\//i.test(value) ||
+    (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(value) && !value.includes(' '));
+
+  if (looksLikeUrl) {
+    return /^https?:\/\//i.test(value) ? value : 'https://' + value;
+  }
+  return 'https://www.bing.com/search?q=' + encodeURIComponent(value);
+}
+
+function buildPanel(container) {
+  const wrap = document.createElement('div');
+  wrap.className = 'frame-wrap';
+
+  const placeholder = document.createElement('div');
+  placeholder.className = 'placeholder';
+  placeholder.textContent = 'Enter a URL or search term above and hit Go';
+  wrap.appendChild(placeholder);
+
+  const hint = document.createElement('div');
+  hint.className = 'hint';
+  hint.textContent = "If this stays blank, the site blocks embedding — use the pop-out button.";
+  wrap.appendChild(hint);
+
+  const bar = document.createElement('div');
+  bar.className = 'bar';
+
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.placeholder = 'Search or enter URL…';
+
+  const goBtn = document.createElement('button');
+  goBtn.className = 'go';
+  goBtn.textContent = 'Go';
+
+  const popBtn = document.createElement('button');
+  popBtn.textContent = '↗';
+  popBtn.title = 'Open in new tab';
+
+  let currentUrl = null;
+
+  function load() {
+    const url = resolveInput(input.value);
+    if (!url) return;
+    currentUrl = url;
+
+    let iframe = wrap.querySelector('iframe');
+    if (!iframe) {
+      iframe = document.createElement('iframe');
+      iframe.setAttribute('referrerpolicy', 'no-referrer');
+      wrap.insertBefore(iframe, hint);
+    }
+    placeholder.style.display = 'none';
+    hint.style.display = 'block';
+    iframe.src = url;
+  }
+
+  goBtn.addEventListener('click', load);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') load();
+  });
+  popBtn.addEventListener('click', () => {
+    const url = currentUrl || resolveInput(input.value);
+    if (url) window.open(url, '_blank', 'noopener');
+  });
+
+  bar.appendChild(input);
+  bar.appendChild(goBtn);
+  bar.appendChild(popBtn);
+
+  container.appendChild(bar);
+  container.appendChild(wrap);
+}
+
+document.querySelectorAll('.panel').forEach(buildPanel);
+</script>
+</body>
+</html>

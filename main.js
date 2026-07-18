@@ -15,6 +15,14 @@ function createWindow() {
 
   win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, 'index.html'));
+
+  win.webContents.setWindowOpenHandler(({ url }) => ({
+    action: 'allow',
+    overrideBrowserWindowOptions: {
+      fullscreen: true,
+      autoHideMenuBar: true,
+    },
+  }));
 }
 
 app.whenReady().then(() => {

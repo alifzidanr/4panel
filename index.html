@@ -187,7 +187,18 @@ function buildPanel(container) {
   });
   popBtn.addEventListener('click', () => {
     const url = currentUrl || resolveInput(input.value);
-    if (url) window.open(url, '_blank', 'noopener');
+    if (!url) return;
+    const w = window.screen.availWidth;
+    const h = window.screen.availHeight;
+    const popup = window.open(
+      url,
+      '_blank',
+      `noopener,left=0,top=0,width=${w},height=${h}`
+    );
+    if (popup) {
+      popup.moveTo(0, 0);
+      popup.resizeTo(w, h);
+    }
   });
 
   bar.appendChild(input);

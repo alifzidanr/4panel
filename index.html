@@ -21,14 +21,38 @@
     color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
+  body {
+    display: flex;
+    flex-direction: column;
+  }
+  #toolbar {
+    display: flex;
+    justify-content: flex-end;
+    padding: 6px 6px 0;
+    flex-shrink: 0;
+  }
+  #toolbar button {
+    background: #3a3d42;
+    border: none;
+    color: var(--text);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  #toolbar button:hover { background: #45484e; }
+  body.kiosk-mode #toolbar button { background: var(--accent); }
+  body.kiosk-mode #toolbar button:hover { background: #4752c4; }
   #grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
     grid-template-rows: 1fr 1fr;
     gap: 6px;
-    height: 100vh;
+    flex: 1;
+    min-height: 0;
     padding: 6px;
   }
+  body.kiosk-mode .bar { display: none; }
   .panel {
     display: flex;
     flex-direction: column;
@@ -40,6 +64,8 @@
     min-height: 0;
   }
   .bar {
+    position: relative;
+    z-index: 2;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -74,8 +100,62 @@
   .bar button:hover { background: #45484e; }
   .bar button.go { background: var(--accent); }
   .bar button.go:hover { background: #4752c4; }
+  .bar button.star { font-size: 15px; padding: 4px 8px; }
+  .bar button:disabled { opacity: 0.4; cursor: default; }
+  .bar button:disabled:hover { background: #3a3d42; }
+  .bookmark-wrap {
+    position: relative;
+    flex-shrink: 0;
+  }
+  .bookmark-menu {
+    display: none;
+    position: absolute;
+    top: 100%;
+    right: 0;
+    margin-top: 4px;
+    min-width: 180px;
+    max-width: 260px;
+    max-height: 220px;
+    overflow-y: auto;
+    background: var(--panel-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.45);
+    z-index: 5;
+  }
+  .bookmark-menu.open { display: block; }
+  .bookmark-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 10px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .bookmark-item:hover { background: #35383d; }
+  .bookmark-item .label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .bookmark-item .remove {
+    flex-shrink: 0;
+    color: var(--muted);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .bookmark-item .remove:hover { background: #4a3030; color: #ff8080; }
+  .bookmark-empty {
+    padding: 10px;
+    font-size: 12px;
+    color: var(--muted);
+    text-align: center;
+  }
   .frame-wrap {
     position: relative;
+    z-index: 1;
     flex: 1;
     min-height: 0;
     background: #0f1011;
@@ -113,6 +193,9 @@
 </style>
 </head>
 <body>
+<div id="toolbar">
+  <button id="fsToggle" title="Hide address bars and maximize the window">⛶ Clean View</button>
+</div>
 <div id="grid">
   <div class="panel" data-id="1"></div>
   <div class="panel" data-id="2"></div>
@@ -132,6 +215,19 @@ function resolveInput(raw) {
     return /^https?:\/\//i.test(value) ? value : 'https://' + value;
   }
   return 'https://www.bing.com/search?q=' + encodeURIComponent(value);
+}
+
+function defaultLabelFor(url) {
+  try {
+    const u = new URL(url);
+    let label = u.hostname.replace(/^www\./, '');
+    if (u.pathname && u.pathname !== '/') {
+      label += u.pathname.length > 20 ? u.pathname.slice(0, 20) + '…' : u.pathname;
+    }
+    return label;
+  } catch {
+    return url;
+  }
 }
 
 function buildPanel(container) {
@@ -159,11 +255,102 @@ function buildPanel(container) {
   goBtn.className = 'go';
   goBtn.textContent = 'Go';
 
+  const starBtn = document.createElement('button');
+  starBtn.className = 'star';
+  starBtn.textContent = '☆';
+  starBtn.title = 'Bookmark this page';
+  starBtn.disabled = true;
+
+  const bookmarkWrap = document.createElement('div');
+  bookmarkWrap.className = 'bookmark-wrap';
+
+  const listBtn = document.createElement('button');
+  listBtn.textContent = '▾';
+  listBtn.title = 'Saved bookmarks';
+
+  const menu = document.createElement('div');
+  menu.className = 'bookmark-menu';
+
+  bookmarkWrap.appendChild(listBtn);
+  bookmarkWrap.appendChild(menu);
+
   const popBtn = document.createElement('button');
   popBtn.textContent = '↗';
   popBtn.title = 'Open in new tab';
 
   let currentUrl = null;
+
+  const bookmarkKey = `4panel-bookmarks-${container.dataset.id}`;
+
+  function getBookmarks() {
+    try {
+      return JSON.parse(localStorage.getItem(bookmarkKey)) || [];
+    } catch {
+      return [];
+    }
+  }
+
+  function setBookmarks(list) {
+    localStorage.setItem(bookmarkKey, JSON.stringify(list));
+  }
+
+  function updateStar() {
+    if (!currentUrl) {
+      starBtn.disabled = true;
+      starBtn.textContent = '☆';
+      return;
+    }
+    starBtn.disabled = false;
+    const bookmarked = getBookmarks().some((bm) => bm.url === currentUrl);
+    starBtn.textContent = bookmarked ? '★' : '☆';
+  }
+
+  function closeMenu() {
+    menu.classList.remove('open');
+  }
+
+  function renderMenu() {
+    const list = getBookmarks();
+    menu.innerHTML = '';
+
+    if (!list.length) {
+      const empty = document.createElement('div');
+      empty.className = 'bookmark-empty';
+      empty.textContent = 'No bookmarks yet';
+      menu.appendChild(empty);
+      return;
+    }
+
+    list.forEach((bm, idx) => {
+      const item = document.createElement('div');
+      item.className = 'bookmark-item';
+
+      const label = document.createElement('span');
+      label.className = 'label';
+      label.textContent = bm.label;
+      label.title = bm.url;
+      label.addEventListener('click', () => {
+        input.value = bm.url;
+        load();
+        closeMenu();
+      });
+
+      const remove = document.createElement('span');
+      remove.className = 'remove';
+      remove.textContent = '✕';
+      remove.title = 'Remove bookmark';
+      remove.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setBookmarks(getBookmarks().filter((_, i) => i !== idx));
+        renderMenu();
+        updateStar();
+      });
+
+      item.appendChild(label);
+      item.appendChild(remove);
+      menu.appendChild(item);
+    });
+  }
 
   function load() {
     const url = resolveInput(input.value);
@@ -179,6 +366,7 @@ function buildPanel(container) {
     placeholder.style.display = 'none';
     hint.style.display = 'block';
     iframe.src = url;
+    updateStar();
   }
 
   goBtn.addEventListener('click', load);
@@ -201,8 +389,36 @@ function buildPanel(container) {
     }
   });
 
+  starBtn.addEventListener('click', () => {
+    if (!currentUrl) return;
+    const list = getBookmarks();
+    const idx = list.findIndex((bm) => bm.url === currentUrl);
+    if (idx >= 0) {
+      list.splice(idx, 1);
+    } else {
+      list.push({ label: defaultLabelFor(currentUrl), url: currentUrl });
+    }
+    setBookmarks(list);
+    updateStar();
+    renderMenu();
+  });
+
+  listBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = menu.classList.contains('open');
+    document.querySelectorAll('.bookmark-menu.open').forEach((m) => m.classList.remove('open'));
+    if (!isOpen) {
+      renderMenu();
+      menu.classList.add('open');
+    }
+  });
+  menu.addEventListener('click', (e) => e.stopPropagation());
+  document.addEventListener('click', closeMenu);
+
   bar.appendChild(input);
   bar.appendChild(goBtn);
+  bar.appendChild(starBtn);
+  bar.appendChild(bookmarkWrap);
   bar.appendChild(popBtn);
 
   container.appendChild(bar);
@@ -210,6 +426,33 @@ function buildPanel(container) {
 }
 
 document.querySelectorAll('.panel').forEach(buildPanel);
+
+const fsToggle = document.getElementById('fsToggle');
+let kioskMode = false;
+
+fsToggle.addEventListener('click', () => {
+  kioskMode = !kioskMode;
+  document.body.classList.toggle('kiosk-mode', kioskMode);
+  fsToggle.textContent = kioskMode ? '✕ Exit Clean View' : '⛶ Clean View';
+
+  if (kioskMode) {
+    if (window.electronAPI) {
+      window.electronAPI.maximizeWindow();
+    } else if (document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
+  } else if (!window.electronAPI && document.fullscreenElement) {
+    document.exitFullscreen();
+  }
+});
+
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && kioskMode && !window.electronAPI) {
+    kioskMode = false;
+    document.body.classList.remove('kiosk-mode');
+    fsToggle.textContent = '⛶ Clean View';
+  }
+});
 </script>
 </body>
 </html>

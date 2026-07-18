@@ -1,4 +1,4 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 
 function createWindow() {
@@ -10,20 +10,29 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       webviewTag: false,
+      preload: path.join(__dirname, 'preload.js'),
     },
   });
 
   win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, 'index.html'));
 
-  win.webContents.setWindowOpenHandler(({ url }) => ({
+  win.webContents.setWindowOpenHandler(() => ({
     action: 'allow',
     overrideBrowserWindowOptions: {
-      fullscreen: true,
       autoHideMenuBar: true,
     },
   }));
 }
+
+app.on('browser-window-created', (_event, window) => {
+  window.maximize();
+});
+
+ipcMain.on('maximize-window', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (win) win.maximize();
+});
 
 app.whenReady().then(() => {
   createWindow();

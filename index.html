@@ -159,12 +159,18 @@
     flex: 1;
     min-height: 0;
     background: #0f1011;
+    overflow: hidden;
   }
   iframe {
-    width: 100%;
-    height: 100%;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 133.3333%;
+    height: 133.3333%;
     border: none;
     display: block;
+    transform: scale(0.75);
+    transform-origin: 0 0;
   }
   .placeholder {
     position: absolute;
@@ -204,6 +210,13 @@
 </div>
 
 <script>
+const DEFAULT_URLS = {
+  1: 'https://monitoring.ypia-cloud.id:3000',
+  2: 'https://apps.alazhar.or.id',
+  3: 'https://stats.uptimerobot.com/MnZmXU2nV7',
+  4: 'http://192.168.3.5',
+};
+
 function resolveInput(raw) {
   const value = raw.trim();
   if (!value) return null;
@@ -423,6 +436,12 @@ function buildPanel(container) {
 
   container.appendChild(bar);
   container.appendChild(wrap);
+
+  const defaultUrl = DEFAULT_URLS[container.dataset.id];
+  if (defaultUrl) {
+    input.value = defaultUrl;
+    load();
+  }
 }
 
 document.querySelectorAll('.panel').forEach(buildPanel);
